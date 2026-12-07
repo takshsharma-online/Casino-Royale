@@ -13,6 +13,7 @@ class Suit(str, Enum):
     DIAMONDS = "D"
     CLUBS = "C"
 
+
     @property
     def symbol(self) -> str:
         return {
