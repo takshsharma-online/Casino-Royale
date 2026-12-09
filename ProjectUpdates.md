@@ -28,4 +28,32 @@
 - Added a Blackjack subtitle.
 - Created an assets folder for the game images.
 - Added a custom background image with playing cards and casino chips.
-- Completed the main menu design.
+- Completed the main menu design
+
+
+*9 December 2026 (Sufi)*
+- Improved the main menu design and animations.
+- Replaced the Settings and Exit buttons with smaller icons.
+- Added a sound on/off icon.
+- Added background music and volume controls.
+- Added moving gold particles to the background.
+- Added a pulsing gold glow effect to the game title.
+- Added a rotating animation to the Settings icon.
+- Added a smooth fade-in animation when opening the game.
+- Created Settings and How to Play pop-up windows.
+- Created a new gameplay screen in gameplay.py.
+- Designed a luxury casino table with a dark green and gold theme.
+- Added casino chips and a deck of playing cards.
+- Created dealer and player card areas.
+- Added dealer and player score displays.
+- Created Hit, Stand and New Round buttons.
+- Added smooth card dealing animations.
+- Added hover animations and golden shine effects to the gameplay buttons.
+- Added winning confetti and losing glow effects.
+- Connected the main menu to the gameplay screen.
+- Added navigation back to the main menu.
+- Synchronised sound controls between both screens.
+- Added signals for backend integration.
+- Added temporary background music to test the audio functionality.
+- Completed the initial GUI design for both screens.
+- Backend integration and full gameplay testing are still pending.
