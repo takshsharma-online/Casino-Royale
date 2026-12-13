@@ -22,6 +22,8 @@ from PyQt6.QtGui import (
 
 from PyQt6.QtSvg import QSvgRenderer
 
+from blackjack_logic import BlackjackGame
+
 
 # Get the assets folder
 ASSETS = os.path.join(
@@ -1518,6 +1520,10 @@ class GameplayWindow(QWidget):
 
         self.deal_queue = []
 
+        # Actual Blackjack rules and card state.
+        self.game = BlackjackGame()
+        self.pending_deal_action = None
+
         # Create the casino background
         self.background = CasinoBackground(self)
 
@@ -1571,10 +1577,8 @@ class GameplayWindow(QWidget):
             self.entrance.start
         )
 
-        # Display the sample cards
-        self.deal_queue = []
-
-        self.deal_timer.start(450)
+        # Deal a real opening hand.
+        self.start_new_round()
 
     # Create a gold label
     def create_label(
@@ -2183,75 +2187,49 @@ class GameplayWindow(QWidget):
 
         return card
 
-    # Prepare the sample round
-    def show_demo_cards(self):
+    # Start a fresh Blackjack round.
+    def start_new_round(self):
 
         self.deal_timer.stop()
-
         self.confetti.stop()
 
-        self.clear_hand(
-            self.dealer_cards
-        )
+        self.clear_hand(self.dealer_cards)
+        self.clear_hand(self.player_cards)
 
-        self.clear_hand(
-            self.player_cards
-        )
+        # The engine creates and shuffles a fresh 52-card deck.
+        opening_deals = self.game.start_round()
 
         self.set_actions_enabled(False)
-
         self.new_round_button.setEnabled(False)
-
         self.update_scores("—", "—")
+        self.set_status("Dealing cards...")
 
-        self.set_status(
-            "Dealing cards..."
-        )
-
-        # Create the card dealing queue
         self.deal_queue = [
-            ("player", "A", "♥", False),
-            ("dealer", "K", "♠", False),
-            ("player", "7", "♣", False),
-            ("dealer", "7", "♦", True)
+            (
+                deal.hand,
+                deal.card.rank.value,
+                deal.card.suit.symbol,
+                deal.hidden
+            )
+            for deal in opening_deals
         ]
 
+        self.pending_deal_action = "initial"
         self.deal_next_card()
 
-    # Deal one card at a time
+    # Keep the old method name as a compatibility alias.
+    def show_demo_cards(self):
+
+        self.start_new_round()
+
+    # Deal one queued card and wait for its animation before continuing.
     def deal_next_card(self):
 
-        # Prepare the first round
         if not self.deal_queue:
-
-            if (
-                not self.player_cards
-                and not self.dealer_cards
-            ):
-
-                self.show_demo_cards()
-
-                return
-
-            # Update the final sample scores
-            self.update_scores(
-                "10 + ?",
-                18
-            )
-
-            self.set_status(
-                "Your turn — make your move"
-            )
-
-            self.set_actions_enabled(True)
-
-            self.new_round_button.setEnabled(True)
-
+            self.finish_deal_sequence()
             return
 
-        hand, rank, suit, hidden = (
-            self.deal_queue.pop(0)
-        )
+        hand, rank, suit, hidden = self.deal_queue.pop(0)
 
         self.add_card(
             hand,
@@ -2260,8 +2238,130 @@ class GameplayWindow(QWidget):
             hidden
         )
 
-        # Wait before dealing the next card
         self.deal_timer.start(600)
+
+    # Update the scores and perform the action waiting for the deal animation.
+    def finish_deal_sequence(self):
+
+        action = self.pending_deal_action
+        self.pending_deal_action = None
+
+        if action == "initial":
+
+            if self.game.result is not None:
+                # A natural Blackjack ends the round before the player acts.
+                self.reveal_dealer_hole_card()
+                self.update_scores(
+                    self.game.dealer_value.total,
+                    self.game.player_value.total
+                )
+                self.show_result(self.game.result)
+                return
+
+            self.update_live_scores()
+            self.set_status("Your turn — choose HIT or STAND")
+            self.set_actions_enabled(True)
+            self.new_round_button.setEnabled(False)
+            return
+
+        if action == "hit":
+
+            if self.game.result == BlackjackGame.BUST:
+                self.reveal_dealer_hole_card()
+                self.update_scores(
+                    self.game.dealer_value.total,
+                    self.game.player_value.total
+                )
+                self.show_result(self.game.result)
+                return
+
+            self.update_live_scores()
+
+            # Reaching 21 automatically ends the player's turn.
+            if self.game.player_value.total == 21:
+                self.set_status("21 — dealer's turn")
+                self.begin_dealer_turn()
+            else:
+                self.set_status("Choose HIT to take another card or STAND")
+                self.set_actions_enabled(True)
+            return
+
+        if action == "dealer":
+
+            self.update_scores(
+                self.game.dealer_value.total,
+                self.game.player_value.total
+            )
+            self.show_result(self.game.result or BlackjackGame.PUSH)
+
+    # Show the player's total and only the dealer's visible up-card.
+    def update_live_scores(self):
+
+        player_total = self.game.player_value.total
+
+        if len(self.dealer_cards) >= 2 and self.dealer_cards[1].hidden:
+            up_card_value = self.game.dealer_hand[0].value
+            dealer_total = f"{up_card_value} + ?"
+        else:
+            dealer_total = self.game.dealer_value.total
+
+        self.update_scores(dealer_total, player_total)
+
+    # Turn the dealer's face-down card face-up.
+    def reveal_dealer_hole_card(self):
+
+        if len(self.dealer_cards) < 2:
+            return
+
+        old_card = self.dealer_cards[1]
+
+        if not old_card.hidden:
+            return
+
+        replacement = PlayingCard(
+            old_card.rank,
+            old_card.suit,
+            hidden=False,
+            parent=self
+        )
+
+        replacement.setGeometry(old_card.geometry())
+        replacement.show()
+        replacement.raise_()
+
+        self.dealer_cards[1] = replacement
+        old_card.hide()
+        old_card.deleteLater()
+
+        self.position_hand(
+            self.dealer_cards,
+            190,
+            False
+        )
+
+    # Complete the dealer's turn and animate any additional dealer cards.
+    def begin_dealer_turn(self):
+
+        if self.game.state != BlackjackGame.PLAYER_TURN:
+            return
+
+        self.set_actions_enabled(False)
+        self.reveal_dealer_hole_card()
+        self.set_status("Dealer's turn...")
+
+        dealer_cards = self.game.stand()
+
+        self.deal_queue = [
+            ("dealer", card.rank.value, card.suit.symbol, False)
+            for card in dealer_cards
+        ]
+
+        self.pending_deal_action = "dealer"
+
+        if self.deal_queue:
+            self.deal_next_card()
+        else:
+            self.finish_deal_sequence()
 
     # Update the scores
     def update_scores(
@@ -2388,29 +2488,38 @@ class GameplayWindow(QWidget):
 
         self.new_round_button.setEnabled(True)
 
-    # Send the Hit request to the backend
+    # Give the player another card.
     def on_hit(self):
 
-        self.set_status(
-            "Hit selected — backend pending"
-        )
+        if self.game.state != BlackjackGame.PLAYER_TURN:
+            return
 
+        try:
+            card = self.game.hit()
+        except RuntimeError:
+            return
+
+        self.set_actions_enabled(False)
+        self.set_status("Dealing your card...")
+
+        self.deal_queue = [
+            ("player", card.rank.value, card.suit.symbol, False)
+        ]
+
+        self.pending_deal_action = "hit"
+        self.deal_next_card()
         self.hit_requested.emit()
 
-    # Send the Stand request to the backend
+    # Keep the current hand and let the dealer finish the round.
     def on_stand(self):
 
-        self.set_status(
-            "Stand selected — backend pending"
-        )
-
+        self.begin_dealer_turn()
         self.stand_requested.emit()
 
-    # Start a new sample round
+    # Start another round after the previous result.
     def on_new_round(self):
 
-        self.show_demo_cards()
-
+        self.start_new_round()
         self.new_round_requested.emit()
 
     # Synchronise the sound state
