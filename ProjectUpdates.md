@@ -1,6 +1,6 @@
 **Project Updates**
 
-*24th November 2026*
+*24th November 2026 (Taksh)* 
 - Created a GitHub Repository.
 - Created a file for project updates.
 - Created a readme file for project description.
@@ -57,3 +57,43 @@
 - Added temporary background music to test the audio functionality.
 - Completed the initial GUI design for both screens.
 - Backend integration and full gameplay testing are still pending.
+
+*December 13, 2026 (Taksh)*
+
+-mechanics separately from the graphical interface.
+
+-Implemented a standard 52-card deck with automatic shuffling.
+
+-Added card dealing logic for both the player and dealer.
+
+-Implemented accurate card values
+
+-Number cards retain their face value.
+
+-Jack, Queen and King are worth 10.
+
+-Ace is worth either 1 or 11, depending on the hand total.
+
+-Added automatic Blackjack detection.
+
+-Implemented the Hit functionality, allowing the player to draw another card.
+
+-Implemented the Stand functionality, ending the player's turn and starting the dealer's turn.
+
+-Added automatic bust detection when the player's hand exceeds 21.
+
+-Automatically ends the player's turn when they reach 21.
+
+-Integrated BlackjackGame from blackjack_logic.py into the existing GameplayWindow in gameplay.py.
+
+-Replaced the previous demonstration cards with actual randomly generated cards.
+
+-Connected the Hit and Stand buttons to the game engine.
+
+-Connected the New Round button to start a fresh game.
+
+-Added automatic score updates after dealing cards.
+
+-Implemented the dealer's hidden card reveal after the player's turn.
+
+-Preserved the existing card-dealing animations and interface design.
