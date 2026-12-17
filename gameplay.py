@@ -2,6 +2,7 @@
 import sys
 import os
 import random
+import re
 
 from PyQt6.QtWidgets import (
     QApplication, QWidget, QLabel, QPushButton,
@@ -9,7 +10,7 @@ from PyQt6.QtWidgets import (
 )
 
 from PyQt6.QtCore import (
-    Qt, QRect, QRectF, QSize, QByteArray,
+    Qt, QRect, QRectF, QSize,
     QPropertyAnimation, QVariantAnimation,
     QEasingCurve, pyqtSignal, QTimer
 )
@@ -20,7 +21,7 @@ from PyQt6.QtGui import (
     QPixmap, QPainterPath
 )
 
-from PyQt6.QtSvg import QSvgRenderer
+
 
 
 # Get the assets folder
@@ -1177,6 +1178,9 @@ class IconButton(QPushButton):
 
         self.kind = kind
 
+        filename = "speaker.png" if kind == "sound" else "settings.png"
+        self.pixmap = QPixmap(os.path.join(ASSETS, filename))
+
         self.angle = 0.0
 
         self.hovered = False
@@ -1257,69 +1261,10 @@ class IconButton(QPushButton):
 
         super().leaveEvent(event)
 
-    # Draw the SVG icons
+    # Draw the icon images
     def paintEvent(self, event):
 
         super().paintEvent(event)
-
-        colour = (
-            "#FFF1B0"
-            if self.hovered
-            else GOLD
-        )
-
-        # Draw the settings icon
-        if self.kind == "settings":
-
-            shape = """
-                <path d="M10 2h4l1 3 3 1 3-1
-                2 4-2 2v3l2 2-2 4-3-1-3 1-1 3
-                h-4l-1-3-3-1-3 1-2-4 2-2v-3
-                L1 9l2-4 3 1 3-1z"/>
-
-                <circle cx="12" cy="12" r="3.5"/>
-            """
-
-        # Draw the speaker icon
-        else:
-
-            if self.isChecked():
-
-                waves = (
-                    "M16 9l6 6 "
-                    "M22 9l-6 6"
-                )
-
-            else:
-
-                waves = (
-                    "M15 9q4 3 0 6 "
-                    "M18 5q8 7 0 14"
-                )
-
-            shape = f"""
-                <path d="M3 9h4l5-4v14l-5-4H3z"/>
-                <path d="{waves}"/>
-            """
-
-        # Create the SVG image
-        svg = f"""
-            <svg xmlns="http://www.w3.org/2000/svg"
-                 viewBox="0 0 24 24"
-                 fill="none"
-                 stroke="{colour}"
-                 stroke-width="1.6"
-                 stroke-linecap="round"
-                 stroke-linejoin="round">
-
-                {shape}
-
-            </svg>
-        """
-
-        renderer = QSvgRenderer(
-            QByteArray(svg.encode())
-        )
 
         painter = QPainter(self)
 
@@ -1327,7 +1272,10 @@ class IconButton(QPushButton):
             QPainter.RenderHint.Antialiasing
         )
 
-        # Set the centre of the icon
+        painter.setRenderHint(
+            QPainter.RenderHint.SmoothPixmapTransform
+        )
+
         painter.translate(
             self.width() / 2,
             self.height() / 2
@@ -1335,23 +1283,30 @@ class IconButton(QPushButton):
 
         painter.rotate(self.angle)
 
-        # Make the icon bigger when hovering
-        size = 27 if self.hovered else 23
+        size = round(
+            (27 if self.hovered else 23)
+            * min(self.width() / 40, self.height() / 40)
+        )
 
         painter.translate(
             -size / 2,
             -size / 2
         )
 
-        painter.scale(
-            size / 24,
-            size / 24
+        painter.drawPixmap(
+            0, 0, size, size, self.pixmap
         )
 
-        renderer.render(
-            painter,
-            QRectF(0, 0, 24, 24)
-        )
+        # Show a red cross when the sound is muted
+        if self.kind == "sound" and self.isChecked():
+
+            painter.setPen(
+                QPen(QColor("#FF5555"), 2)
+            )
+
+            painter.drawLine(0, 0, size, size)
+
+            painter.drawLine(size, 0, 0, size)
 
 
 # Create the winning confetti
@@ -1499,9 +1454,11 @@ class GameplayWindow(QWidget):
             "Casino Royale - Blackjack"
         )
 
-        self.resize(1280, 850)
+        self.resize(960, 640)
 
-        self.setMinimumSize(900, 600)
+        self.setMinimumSize(640, 425)
+
+        self.setStyleSheet("GameplayWindow { background: #0B2119; }")
 
         self.setAttribute(
             Qt.WidgetAttribute.WA_DeleteOnClose
@@ -1932,6 +1889,8 @@ class GameplayWindow(QWidget):
 
         return super().eventFilter(obj, event)
 
+
+
     # Convert the virtual positions
     def scaled_rect(
         self,
@@ -1941,37 +1900,73 @@ class GameplayWindow(QWidget):
         height
     ):
 
-        sx = self.width() / 1280
+        scale = min(
+            self.width() / 1280,
+            self.height() / 850
+        )
 
-        sy = self.height() / 850
+        offset_x = (self.width() - 1280 * scale) / 2
+
+        offset_y = (self.height() - 850 * scale) / 2
 
         return QRect(
-            round(x * sx),
-            round(y * sy),
-            round(width * sx),
-            round(height * sy)
+            round(offset_x + x * scale),
+            round(offset_y + y * scale),
+            round(width * scale),
+            round(height * scale)
         )
+
+    def scale_widget_font(self, widget):
+
+        scale = min(
+            self.width() / 1280,
+            self.height() / 850
+        )
+
+        current = widget.styleSheet()
+
+        if current != getattr(widget, "_scaled_style", None):
+            widget._original_style = current
+
+        original = getattr(
+            widget,
+            "_original_style",
+            current
+        )
+
+        scaled = re.sub(
+            r"(font:\s*(?:bold\s+|normal\s+)?)(\d+)px",
+            lambda match: match.group(1) + str(
+                max(9, round(int(match.group(2)) * scale))
+            ) + "px",
+            original
+        )
+
+        if scaled != current:
+            widget.setStyleSheet(scaled)
+
+        widget._scaled_style = scaled
 
     # Update the interface positions
     def update_positions(self):
 
-        self.background.setGeometry(
-            self.rect()
+        canvas = self.scaled_rect(
+            0, 0, 1280, 850
         )
 
-        self.particles.setGeometry(
-            self.rect()
-        )
+        self.background.setGeometry(self.rect())
 
-        self.confetti.setGeometry(
-            self.rect()
-        )
+        self.particles.setGeometry(self.rect())
+
+        self.confetti.setGeometry(self.rect())
 
         for widget, x, y, w, h in self.components:
 
             rect = self.scaled_rect(
                 x, y, w, h
             )
+
+            self.scale_widget_font(widget)
 
             if isinstance(widget, LuxuryButton):
 
@@ -1994,6 +1989,8 @@ class GameplayWindow(QWidget):
         )
 
         self.player_score.raise_()
+
+
 
     # Calculate the card positions
     def hand_rects(
@@ -2291,8 +2288,9 @@ class GameplayWindow(QWidget):
             font: 15px 'Segoe UI';
             border: none;
         """)
-
+        self.scale_widget_font(self.status_label)
         self.status_label.setGraphicsEffect(None)
+
 
     # Enable or disable the action buttons
     def set_actions_enabled(self, enabled):
@@ -2501,7 +2499,18 @@ class GameplayWindow(QWidget):
 
         if self.main_window is not None:
 
-            self.main_window.show()
+            # Match the gameplay window size and position
+            if self.isMaximized():
+
+                self.main_window.showMaximized()
+
+            else:
+
+                self.main_window.showNormal()
+
+                self.main_window.setGeometry(
+                    self.geometry()
+                )
 
         super().closeEvent(event)
 

@@ -1,4 +1,3 @@
-
 # Import libraries
 import sys
 import os
@@ -14,7 +13,7 @@ from PyQt6.QtWidgets import (
 
 from PyQt6.QtCore import (
     Qt, QSize, QVariantAnimation, QEasingCurve,
-    QTimer, QUrl, QByteArray, QPropertyAnimation
+    QTimer, QUrl, QPropertyAnimation
 )
 
 from PyQt6.QtGui import (
@@ -22,7 +21,7 @@ from PyQt6.QtGui import (
     QBrush, QPixmap, QIcon
 )
 
-from PyQt6.QtSvg import QSvgRenderer
+
 
 from PyQt6.QtMultimedia import (
     QMediaPlayer, QAudioOutput, QSoundEffect
@@ -314,6 +313,8 @@ class IconButton(QPushButton):
         super().__init__()
 
         self.kind = kind
+        filename = "speaker.png" if kind == "sound" else kind + ".png"
+        self.pixmap = QPixmap(os.path.join(ASSETS, filename))
 
         self.angle = 0.0
 
@@ -396,107 +397,26 @@ class IconButton(QPushButton):
 
         super().paintEvent(event)
 
-        # Change the exit icon to red
-        if self.hovered and self.kind == "exit":
-
-            color = "#FF5555"
-
-        elif self.hovered:
-
-            color = "#FFF1B0"
-
-        else:
-
-            color = GOLD
-
-        # Create the settings icon
-        if self.kind == "settings":
-
-            shape = """
-                <path d="M10 2h4l1 3 3 1 3-1
-                2 4-2 2v3l2 2-2 4-3-1-3 1-1 3
-                h-4l-1-3-3-1-3 1-2-4 2-2v-3
-                L1 9l2-4 3 1 3-1z"/>
-
-                <circle cx="12" cy="12" r="3.5"/>
-            """
-
-        # Create the exit icon
-        elif self.kind == "exit":
-
-            shape = """
-                <path d="M12 2v10
-                M6 5a9 9 0 1 0 12 0"/>
-            """
-
-        # Create the speaker icon
-        else:
-
-            if self.isChecked():
-
-                waves = "M16 9l6 6 M22 9l-6 6"
-
-            else:
-
-                waves = (
-                    "M15 9q4 3 0 6 "
-                    "M18 5q8 7 0 14"
-                )
-
-            shape = f"""
-                <path d="M3 9h4l5-4v14l-5-4H3z M0 0"/>
-                <path d="{waves}"/>
-            """
-
-        # Create the SVG image
-        svg = f"""
-            <svg xmlns="http://www.w3.org/2000/svg"
-                 viewBox="0 0 24 24"
-                 fill="none"
-                 stroke="{color}"
-                 stroke-width="1.6"
-                 stroke-linecap="round"
-                 stroke-linejoin="round">
-
-                {shape}
-
-            </svg>
-        """
-
-        renderer = QSvgRenderer(
-            QByteArray(svg.encode())
-        )
-
         painter = QPainter(self)
-
-        painter.setRenderHint(
-            QPainter.RenderHint.Antialiasing
-        )
-
-        # Set the centre of the icon
-        painter.translate(19, 19)
-
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        painter.translate(self.width() / 2, self.height() / 2)
         painter.rotate(self.angle)
-
-        # Make the icon slightly bigger when hovering
         size = 27 if self.hovered else 23
-
-        painter.translate(
-            -size / 2,
-            -size / 2
-        )
-
-        painter.scale(
-            size / 24,
-            size / 24
-        )
-
-        from PyQt6.QtCore import QRectF
-
-        renderer.render(
-            painter,
-            QRectF(0, 0, 24, 24)
-        )
+        painter.translate(-size / 2, -size / 2)
+        image = self.pixmap.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatio,
+                                   Qt.TransformationMode.SmoothTransformation)
+        if self.hovered:
+            image = image.copy()
+            tint = QPainter(image)
+            tint.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+            tint.fillRect(image.rect(), QColor("#FF5555" if self.kind == "exit" else "#FFF1B0"))
+            tint.end()
+        painter.drawPixmap((size - image.width()) // 2,
+                           (size - image.height()) // 2, image)
+        if self.kind == "sound" and self.isChecked():
+            painter.setPen(QPen(QColor("#FF5555"), 2))
+            painter.drawLine(2, size - 2, size - 2, 2)
 
 
 # Create the main window
@@ -596,7 +516,10 @@ class MainWindow(QMainWindow):
                 name + ".wav"
             )
 
+            print(name, path, os.path.isfile(path))
+
             if os.path.isfile(path):
+
 
                 effect = QSoundEffect(self)
 
@@ -604,7 +527,7 @@ class MainWindow(QMainWindow):
                     QUrl.fromLocalFile(path)
                 )
 
-                effect.setVolume(0.25)
+                effect.setVolume(1.0)
 
                 self.effects[name] = effect
 
@@ -801,10 +724,8 @@ class MainWindow(QMainWindow):
             self.exit_button,
             self.sound_button
         ):
-
-            button.clicked.connect(
-                lambda checked=False:
-                self.play_effect("click")
+            button.pressed.connect(
+                lambda: self.play_effect("click")
             )
 
             button.installEventFilter(self)
@@ -875,6 +796,9 @@ class MainWindow(QMainWindow):
             not self.audio_output.isMuted()
             and name in self.effects
         ):
+            print("Playing:", name)
+            print("Status:", self.effects[name].status())
+            print("Loaded:", self.effects[name].isLoaded())
 
             self.effects[name].play()
 
@@ -1049,8 +973,14 @@ class MainWindow(QMainWindow):
         # Create the gameplay window
         self.gameplay_window = GameplayWindow(self)
 
+        # Match the main menu size and position
+        self.gameplay_window.setGeometry(self.geometry())
+
         # Display the gameplay window
-        self.gameplay_window.showMaximized()
+        if self.isMaximized():
+            self.gameplay_window.showMaximized()
+        else:
+            self.gameplay_window.show()
 
         # Hide the main menu
         self.hide()
